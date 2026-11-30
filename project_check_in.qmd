@@ -231,7 +231,7 @@ cutoff <- train.ROC$cutoff
 
 ```
 
-#### Training Data Analysis 
+#### Training Data Analysis
 
 ```{r}
 # take na out to make length of fitted values 
@@ -284,9 +284,133 @@ mean(qda_model$class != df_training$NOW_COV)
 
 Both the QDA and LDA models appear to perform the same as the training prediction error rate of 0.033 is the same across both models.
 
-## KNN 
+## KNN
 
-## Tree 
+## Tree
+
+### Installing & Library packages
+
+```{r}
+#install.packages(c("rpart", "rpart.plot", "randomForest", "xgboost", "pROC"))
+library(rpart)
+library(rpart.plot)
+library(randomForest)
+library(xgboost)
+library(pROC)
+```
+
+### Looking at distribution between train/test
+
+```{r}
+table(df_training$NOW_COV)
+table(df_testing$NOW_COV)
+
+# Accuracy if everyone predicted as covered
+mean(df_testing$NOW_COV == "1")
+```
+
+### Classification Tree
+
+```{r}
+set.seed(123)
+tree_full <- rpart(NOW_COV ~ ., data = df_training, method = "class",
+                   parms = list(prior = c(0.5, 0.5)),
+                   control = rpart.control(cp = 0.001, minsplit = 10, xval = 10))
+
+# Pruning
+printcp(tree_full)
+plotcp(tree_full)
+
+best_cp <- tree_full$cptable[which.min(tree_full$cptable[, "xerror"]), "CP"]
+tree_pruned <- prune(tree_full, cp = best_cp)
+rpart.plot(tree_pruned, extra = 104)
+
+
+```
+
+### Random Forest
+
+```{r}
+n_uninsured <- sum(df_training$NOW_COV == "0")
+
+# Issues with classification fix
+rf_training <- df_training |>
+  mutate(DISABILITY = fct_na_value_to_level(DISABILITY, level = "Not asked"))
+rf_testing <- df_testing |>
+  mutate(DISABILITY = fct_na_value_to_level(DISABILITY, level = "Not asked"))
+# tune mtry (number of predictors tried at each split) using out-of-bag AUC.
+# strata + sampsize: each tree trains on a balanced sample, with all ~50 uninsured
+# and 50 randomly drawn covered people, so the forest can't just predict "covered"
+mtry_values <- 1:8
+oob_auc <- numeric(length(mtry_values))
+
+for (i in seq_along(mtry_values)) {
+  set.seed(123)
+  rf_fit <- randomForest(NOW_COV ~ ., data = rf_training, ntree = 500,
+                         mtry = mtry_values[i],
+                         strata = rf_training$NOW_COV,
+                         sampsize = c(n_uninsured, n_uninsured))
+  oob_auc[i] <- auc(roc(rf_training$NOW_COV, rf_fit$votes[, "0"],
+                        levels = c("1", "0"), direction = "<"))
+}
+
+data.frame(mtry = mtry_values, oob_auc = round(oob_auc, 3))
+best_mtry <- mtry_values[which.max(oob_auc)]
+
+# final forest with the best mtry
+set.seed(123)
+rf_model <- randomForest(NOW_COV ~ ., data = rf_training, ntree = 500,
+                         mtry = best_mtry,
+                         strata = rf_training$NOW_COV,
+                         sampsize = c(n_uninsured, n_uninsured),
+                         importance = TRUE)
+rf_model
+```
+
+### XGBoost
+
+```{r}
+x_train <- model.matrix(NOW_COV ~ . - 1, data = rf_training)
+x_test  <- model.matrix(NOW_COV ~ . - 1, data = rf_testing)
+
+y_train <- as.numeric(rf_training$NOW_COV == "0")
+y_test  <- as.numeric(rf_testing$NOW_COV == "0")
+
+dtrain <- xgb.DMatrix(x_train, label = y_train)
+dtest  <- xgb.DMatrix(x_test,  label = y_test)
+
+# weigh
+pos_weight <- sum(y_train == 0) / sum(y_train == 1)
+
+# tune tree depth and learning rate with 5-fold CV
+grid <- expand.grid(max_depth = c(2, 3, 4), eta = c(0.05, 0.1))
+grid$cv_auc <- NA
+grid$best_nrounds <- NA
+
+for (i in seq_len(nrow(grid))) {
+  params <- list(objective = "binary:logistic", eval_metric = "auc",
+                 max_depth = grid$max_depth[i], eta = grid$eta[i],
+                 subsample = 0.8, colsample_bytree = 0.8,
+                 scale_pos_weight = pos_weight)
+  set.seed(123)
+  cv <- xgb.cv(params = params, data = dtrain, nrounds = 500, nfold = 5,
+               stratified = TRUE, early_stopping_rounds = 25, verbose = FALSE)
+  grid$best_nrounds[i] <- cv$early_stop$best_iteration
+  grid$cv_auc[i] <- max(cv$evaluation_log$test_auc_mean)
+}
+
+grid
+best <- grid[which.max(grid$cv_auc), ]
+
+# final model
+best_params <- list(objective = "binary:logistic", eval_metric = "auc",
+                    max_depth = best$max_depth, eta = best$eta,
+                    subsample = 0.8, colsample_bytree = 0.8,
+                    scale_pos_weight = pos_weight)
+set.seed(123)
+xgb_model <- xgb.train(params = best_params, data = dtrain,
+                       nrounds = best$best_nrounds, verbose = 0)
+```
 
 ## Testing Data Analysis
 
@@ -306,4 +430,79 @@ Both the QDA and LDA models appear to perform the same as the training predictio
 
 # Error rate
 # 1 - mean(df_testing$NOW_COV == loglog_predicted_class, na.rm = TRUE)
+```
+
+#### Trees
+
+##### Classification Tree
+
+```{r}
+# testing data
+tree_class <- predict(tree_pruned, newdata = df_testing, type = "class")
+tree_prob <- predict(tree_pruned, newdata = df_testing, type = "prob")[, 2]
+
+# confusion matrix
+tree_cm <- table(Actual = df_testing$NOW_COV, Predicted = tree_class)
+tree_cm
+
+# correct classification rate
+mean(tree_class == df_testing$NOW_COV)
+
+# row proportions: specificity / sensitivity
+prop.table(tree_cm, 1)
+
+# AUC ("2" = not covered is the class we're trying to catch)
+tree_roc <- roc(df_testing$NOW_COV, tree_prob,
+                levels = levels(df_testing$NOW_COV), direction = "<")
+auc(tree_roc)
+```
+
+##### Random Forest
+
+```{r}
+# testing data
+rf_prob  <- predict(rf_model, newdata = rf_testing, type = "prob")[, "0"]
+rf_class <- predict(rf_model, newdata = rf_testing, type = "class")
+
+# confusion matrix
+rf_cm <- table(Actual = rf_testing$NOW_COV, Predicted = rf_class)
+rf_cm
+
+# correct classification rate
+mean(rf_class == rf_testing$NOW_COV)
+
+# row proportions: sensitivity / specificity
+prop.table(rf_cm, 1)
+
+# AUC
+rf_roc <- roc(rf_testing$NOW_COV, rf_prob, levels = c("1", "0"), direction = "<")
+auc(rf_roc)
+
+# variable importance
+varImpPlot(rf_model, main = "Random Forest Variable Importance")
+```
+
+##### XGBoost
+
+```{r}
+xgb_prob  <- predict(xgb_model, dtest)
+xgb_class <- factor(ifelse(xgb_prob > 0.5, "0", "1"), levels = c("0", "1"))
+
+# confusion matrix
+xgb_cm <- table(Actual = rf_testing$NOW_COV, Predicted = xgb_class)
+xgb_cm
+
+# correct classification rate
+mean(xgb_class == rf_testing$NOW_COV)
+
+# row proportions: sensitivity / specificity
+prop.table(xgb_cm, 1)
+
+# AUC
+xgb_roc <- roc(rf_testing$NOW_COV, xgb_prob, levels = c("1", "0"), direction = "<")
+auc(xgb_roc)
+
+# variable importance
+xgb_imp <- xgb.importance(model = xgb_model)
+xgb.plot.importance(xgb_imp, top_n = 10)
 ```
