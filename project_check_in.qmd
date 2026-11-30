@@ -419,17 +419,17 @@ xgb_model <- xgb.train(params = best_params, data = dtrain,
 ```{r}
 
 # get predictions 
-# loglog_pred_prob <- predict(best_loglog_model, newdata= df_testing, type="response")
-# loglog_predicted_class <- 1*(loglog_pred_prob > cutoff)
+loglog_pred_prob <- predict(best_loglog_model, newdata= df_testing, type="response")
+loglog_predicted_class <- 1*(loglog_pred_prob > cutoff)
 
 # Confusion matrix
-# table(df_testing$NOW_COV, loglog_predicted_class)
+table(df_testing$NOW_COV, loglog_predicted_class)
 
 # Correct classification rate
-# mean(df_testing$NOW_COV == loglog_predicted_class, na.rm = TRUE)
+mean(df_testing$NOW_COV == loglog_predicted_class, na.rm = TRUE)
 
 # Error rate
-# 1 - mean(df_testing$NOW_COV == loglog_predicted_class, na.rm = TRUE)
+1 - mean(df_testing$NOW_COV == loglog_predicted_class, na.rm = TRUE)
 ```
 
 #### Trees
@@ -505,4 +505,46 @@ auc(xgb_roc)
 # variable importance
 xgb_imp <- xgb.importance(model = xgb_model)
 xgb.plot.importance(xgb_imp, top_n = 10)
+```
+
+#### LDA/QDA
+
+##### LDA
+
+```{r}
+lda_test_fit <- lda(NOW_COV ~ AGE + HUNDER18 + TOTAL_FAM_INCOME, data = df_training)
+lda_pred <- predict(lda_test_fit, newdata = df_testing)
+
+# Confusion matrix
+lda_cm <- table(Actual = df_testing$NOW_COV, Predicted = lda_pred$class)
+lda_cm
+
+# Correct classification rate
+mean(df_testing$NOW_COV == lda_pred$class)
+
+# Error rate
+1 - mean(df_testing$NOW_COV == lda_pred$class)
+
+# TPR, FNR, TNR and FPR
+prop.table(lda_cm, 1)
+```
+
+##### QDA
+
+```{r}
+qda_test_fit <- qda(NOW_COV ~ AGE + HUNDER18 + TOTAL_FAM_INCOME, data = df_training)
+qda_pred <- predict(qda_test_fit, newdata = df_testing)
+
+# Confusion matrix
+qda_cm <- table(Actual = df_testing$NOW_COV, Predicted = qda_pred$class)
+qda_cm
+
+# Correct classification rate
+mean(df_testing$NOW_COV == qda_pred$class)
+
+# Error rate
+1 - mean(df_testing$NOW_COV == qda_pred$class)
+
+# TPR, FNR, TNR and FPR
+prop.table(qda_cm, 1)
 ```
