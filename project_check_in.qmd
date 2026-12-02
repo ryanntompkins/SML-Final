@@ -564,6 +564,24 @@ mean(df_testing$NOW_COV == lda_pred$class)
 # TPR, FNR, TNR and FPR
 prop.table(lda_cm, 1)
 ```
+```{r}
+lda_test_fit_prior <- lda(NOW_COV ~ AGE + HUNDER18 + TOTAL_FAM_INCOME, data = df_training, prior = c(0.5, 0.5))
+lda_pred_prior <- predict(lda_test_fit_prior, newdata = df_testing)
+
+# Confusion matrix
+lda_cm_prior <- table(Actual = df_testing$NOW_COV, Predicted = lda_pred_prior$class)
+lda_cm_prior
+
+# Correct classification rate
+mean(df_testing$NOW_COV == lda_pred_prior$class)
+
+# Error rate
+1 - mean(df_testing$NOW_COV == lda_pred_prior$class)
+
+# TPR, FNR, TNR and FPR
+prop.table(lda_cm_prior, 1)
+```
+
 ##### QDA
 
 ```{r}
@@ -582,4 +600,21 @@ mean(df_testing$NOW_COV == qda_pred$class)
 
 # TPR, FNR, TNR and FPR
 prop.table(qda_cm, 1)
+```
+```{r}
+qda_test_fit_prior <- lda(NOW_COV ~ AGE + HUNDER18 + TOTAL_FAM_INCOME, data = df_training, prior = c(0.5, 0.5))
+qda_pred_prior <- predict(qda_test_fit_prior, newdata = df_testing)
+
+# Confusion matrix
+qda_cm_prior <- table(Actual = df_testing$NOW_COV, Predicted = qda_pred_prior$class)
+qda_cm_prior
+
+# Correct classification rate
+mean(df_testing$NOW_COV == qda_pred_prior$class)
+
+# Error rate
+1 - mean(df_testing$NOW_COV == qda_pred_prior$class)
+
+# TPR, FNR, TNR and FPR
+prop.table(qda_cm_prior, 1)
 ```
