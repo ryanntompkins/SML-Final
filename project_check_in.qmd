@@ -1,5 +1,5 @@
 ---
-title: "Project Check In: fit two models"
+title: "Project Draft: fit all models"
 author: "Ryann Tompkins, Roberta Southwood, Meg Norton, Maddy Stone"
 format: pdf
 editor: visual
@@ -280,6 +280,7 @@ lda_cm_train
 lda_model_2 <- lda(NOW_COV ~ AGE + HUNDER18 + TOTAL_FAM_INCOME, data = df_training, prior = c(0.5, 0.5), CV=TRUE)
 summary(lda_model_2)
 ```
+
 ```{r}
 mean(lda_model_2$class != df_training$NOW_COV)
 ```
@@ -304,6 +305,7 @@ mean(qda_model$class != df_training$NOW_COV)
 qda_cm_train <- table(Actual = df_training$NOW_COV, Predicted = qda_model$class)
 qda_cm_train
 ```
+
 ```{r}
 qda_model_2 <- qda(NOW_COV ~ AGE + HUNDER18 + TOTAL_FAM_INCOME, data = df_training, prior = c(0.5, 0.5), CV=TRUE)
 summary(qda_model_2)
@@ -313,11 +315,11 @@ summary(qda_model_2)
 mean(qda_model_2$class != df_training$NOW_COV)
 ```
 
-
 ```{r}
 qda_cm_train_2 <- table(Actual = df_training$NOW_COV, Predicted = qda_model_2$class)
 qda_cm_train_2
 ```
+
 Both the QDA and LDA models appear to perform the same as the training prediction error rate of 0.033 is the same across both models. However, when using 50/50 prior probabilities for both Insured and Uninsured, LDA performs slightly better than QDA on the training data.
 
 ## KNN
@@ -459,7 +461,25 @@ loglog_pred_prob <- predict(best_loglog_model, newdata= df_testing, type="respon
 loglog_predicted_class <- 1*(loglog_pred_prob > cutoff)
 
 # Confusion matrix
-table(df_testing$NOW_COV, loglog_predicted_class)
+cm <- table(df_testing$NOW_COV, loglog_predicted_class)
+cm
+
+TN <- cm["0", "0"]
+FP <- cm["0", "1"]
+FN <- cm["1", "0"]
+TP <- cm["1", "1"]
+
+# sensitivity 
+sensitivity <- TP / (TP + FN)
+sensitivity
+
+# precision 
+precision <- TP / (TP + FP)
+precision
+
+# specificity
+specificity <- TN / (TN + FP)
+specificity
 
 # Correct classification rate
 mean(df_testing$NOW_COV == loglog_predicted_class, na.rm = TRUE)
@@ -564,6 +584,7 @@ mean(df_testing$NOW_COV == lda_pred$class)
 # TPR, FNR, TNR and FPR
 prop.table(lda_cm, 1)
 ```
+
 ```{r}
 lda_test_fit_prior <- lda(NOW_COV ~ AGE + HUNDER18 + TOTAL_FAM_INCOME, data = df_training, prior = c(0.5, 0.5))
 lda_pred_prior <- predict(lda_test_fit_prior, newdata = df_testing)
@@ -601,6 +622,7 @@ mean(df_testing$NOW_COV == qda_pred$class)
 # TPR, FNR, TNR and FPR
 prop.table(qda_cm, 1)
 ```
+
 ```{r}
 qda_test_fit_prior <- lda(NOW_COV ~ AGE + HUNDER18 + TOTAL_FAM_INCOME, data = df_training, prior = c(0.5, 0.5))
 qda_pred_prior <- predict(qda_test_fit_prior, newdata = df_testing)
