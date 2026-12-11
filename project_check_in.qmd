@@ -5,7 +5,7 @@ format: pdf
 editor: visual
 ---
 
-# Introduction and Instructions 
+# Introduction and Instructions
 
 Our group used demographic and income features from the U.S. Census Bureau data to predict whether an individual has health insurance coverage. This is a classification problem as we were trying to create a model to predict whether a person either has or does not have health insurance coverage. We used a mix of quantitative and qualitative variables, with notable variables such as income, age, and number of persons in the household under age 18 as clear quantitative variables. We also used data on sex, labor force status, the longest job class held by a worker, and educational attainment all of which are important qualitative features. We specifically looked at the DC supplement.
 
@@ -244,7 +244,7 @@ for (v in top_vars) {
 }
 ```
 
-# Model Fitting 
+# Model Fitting
 
 ## Logistic Regression Model
 
@@ -597,6 +597,7 @@ rf_model
 ### XGBoost
 
 ```{r}
+# fixing format again, need matrix
 x_train <- model.matrix(NOW_COV ~ . - 1, data = rf_training)
 x_test  <- model.matrix(NOW_COV ~ . - 1, data = rf_testing)
 
