@@ -348,6 +348,81 @@ Both the QDA and LDA models appear to perform the same as the training predictio
 
 ## KNN
 
+```{r}
+# Load necessary library
+library(class)
+library(caret)
+```
+
+```{r}
+# Get the numeric variables for x training
+x_df_train <- df_training |>
+  select(c(AGE, HUNDER18, TOTAL_FAM_INCOME))
+# Select the y variable for the y training
+y_df_train <- df_training$NOW_COV
+
+# Get the numeric variables for x testing
+x_df_test <- df_testing |>
+  select(c(AGE, HUNDER18, TOTAL_FAM_INCOME))
+# Select the y variable for the y testing
+y_df_test <- df_testing$NOW_COV
+```
+
+```{r}
+# Set seed and establish 5 fold cross validation
+set.seed(123)
+
+ctrl <- trainControl(
+  method = "cv",
+  number = 5
+)
+```
+
+```{r}
+# Ensure the data frames are in the correct format to be passed through the train function
+x_df_train <- as.data.frame(x_df_train)
+x_df_test <- as.data.frame(x_df_test)
+```
+
+```{r}
+# Train the optimal k function
+knn_model <- train(
+  x = x_df_train,
+  y = factor(y_df_train),
+  method = "knn",
+  trControl = ctrl,
+  preProcess = c("center", "scale"),
+  tuneGrid = expand.grid(k = 1:50)
+)
+```
+
+
+```{r}
+# See what the model returns as the best k
+knn_model$bestTune
+```
+
+```{r}
+# Assess the knn results
+knn_model$results
+```
+
+```{r}
+# Plot the cross-validation accuracy against the k nearest neighbors
+plot(knn_model)
+```
+```{r}
+# Train a model with only 7 nearest neighbors
+knn_model_7 <- train(
+  x = x_df_train,
+  y = factor(y_df_train),
+  method = "knn",
+  trControl = ctrl,
+  preProcess = c("center", "scale"),
+  tuneGrid = data.frame(k = 7)
+)
+```
+
 ## Tree
 
 ### Installing & Library packages
@@ -664,3 +739,19 @@ mean(df_testing$NOW_COV == qda_pred_prior$class)
 # TPR, FNR, TNR and FPR
 prop.table(qda_cm_prior, 1)
 ```
+
+### KNN
+
+```{r}
+# Predict yhat given the knn model with 7 nearest neighbors
+Yhat <- predict(knn_model_7, newdata = x_df_test)
+```
+
+```{r}
+# Generate the confusion matrix and accuracy metrics
+confusionMatrix(
+  Yhat,
+  factor(y_df_test, levels = levels(factor(y_df_train)))
+)
+```
+
