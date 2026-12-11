@@ -132,7 +132,7 @@ ggplot(target_tbl, aes(factor(NOW_COV), n, fill = factor(NOW_COV))) +
   geom_col(show.legend = FALSE) +
   geom_text(aes(label = paste0(n, " (", pct, "%)")), vjust = -0.4) + 
   scale_x_discrete(labels = c("1" = "Covered", "2" = "Not Covered")) + 
-  labs(title = "Target distribution", x = "NOW_COV", y = "Count")
+  labs(title = "Target distribution", x = "NOW_COV", y = "Count") + theme_bw()
 
 #numeric pred. by summary group
 
@@ -154,7 +154,7 @@ ggplot(df_training, aes(x = AGE, y = TOTAL_FAM_INCOME, color = NOW_COV)) + geom_
   labs(title = "Age vs Total Income Colored by Coverage", 
        x = "Age", y = "Total Family Income") + 
   scale_color_manual(name = "Insurance Coverage", values = c("1" = "coral1", "2" = "cyan3"), labels = c("1" = "Covered", "2" = "Not Covered")) + 
-  scale_size_manual(values = c("1" = 1.5, "2" = 6))
+  scale_size_manual(values = c("1" = 1.5, "2" = 6)) + theme_bw()
 
 ```
 

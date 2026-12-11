@@ -1,31 +1,27 @@
 ---
-title: "Project Draft: fit all models"
+title: "Predicting Health Insurance Coverage with Machine Learning Algorithms"
 author: "Ryann Tompkins, Roberta Southwood, Meg Norton, Maddy Stone"
 format: pdf
 editor: visual
 ---
 
-Due Friday: fit two models, begin draft slides
+# Introduction and Instructions 
 
-Slide link: <https://docs.google.com/presentation/d/1fV7NyxrBi1bSelom6LZEnAqMNe5fmg-PTgJZrLlgSYI/edit?usp=sharing>
-
-Ideas for dealing with the the accuracy metric problem:  
-
-a\. Report the classification rate for classifying all as 1 to set a baseline (not a model just for clarity)
-
-b\. Report confusion matrices in addition to classification/error rates for models
-
-From EDA notebook:
-
-## Loading Data
-
-Summary stats and looking at target
+Our group used demographic and income features from the U.S. Census Bureau data to predict whether an individual has health insurance coverage. This is a classification problem as we were trying to create a model to predict whether a person either has or does not have health insurance coverage. We used a mix of quantitative and qualitative variables, with notable variables such as income, age, and number of persons in the household under age 18 as clear quantitative variables. We also used data on sex, labor force status, the longest job class held by a worker, and educational attainment all of which are important qualitative features. We specifically looked at the DC supplement.
 
 Dataset: CPS Annual Social and Economic (March 2026) Supplement for DC
 
 <https://data.census.gov/app/mdat/CPSASEC2026/table?cv=NOW_COV,A_SEX,LJCW,PRWKSTAT&rv=ucgid,A_HGA,PRDISFLG&vv=A_AGE,HUNDER18,FTOTVAL&wt=MARSUPWT&g=AwFm-BVBlBGWg>
 
 Column codes: <https://www2.census.gov/programs-surveys/cps/techdocs/cpsmar26.pdf>
+
+We run logistic regression, LDA/QDA, KNN, and Tree methods in the following code. This codebook loads the data (save data into same directory as this file), cleans and splits the data, runs EDA, trains all four model, then tests all four models on held out testing data.
+
+A problem we faced with our data set was class imbalance, our approach for dealing with the corresponding accuracy metric problem was to report confusion matrices in addition to classification/error rates for models.
+
+# Load, Split, and Clean data
+
+## Loading Data
 
 ```{r}
 library(readr)
@@ -157,6 +153,98 @@ nrow(df_training)
 nrow(df_testing)
 
 ```
+
+# EDA
+
+```{r}
+summary(df_training)
+
+target_tbl <- df_training |> 
+  count(NOW_COV) |> 
+  mutate(pct = round(100 * n / sum(n), 2))
+
+print(target_tbl)
+
+
+ggplot(target_tbl, aes(factor(NOW_COV), n, fill = factor(NOW_COV))) +
+  geom_col(show.legend = FALSE) +
+  geom_text(aes(label = paste0(n, " (", pct, "%)")), vjust = -0.4) + 
+  scale_x_discrete(labels = c("1" = "Covered", "2" = "Not Covered")) + 
+  labs(title = "Target distribution", x = "NOW_COV", y = "Count") + theme_bw()
+
+#numeric pred. by summary group
+
+df_training |> 
+  group_by(NOW_COV) |> 
+  summarise(
+    n = n(),
+    mean_age = mean(AGE), median_age = median(AGE),
+    mean_income = mean(TOTAL_FAM_INCOME), median_income= median(TOTAL_FAM_INCOME),
+    mean_under18 = mean(HUNDER18)
+  )
+```
+
+```{r}
+# scatter plot of age vs income 
+
+ggplot(df_training, aes(x = AGE, y = TOTAL_FAM_INCOME, color = NOW_COV)) + geom_point() +
+  labs(title = "Age vs Total Income Colored by Coverage", 
+       x = "Age", y = "Total Family Income") + 
+  scale_color_manual(name = "Insurance Coverage", values = c("1" = "coral1", "2" = "cyan3"), labels = c("1" = "Covered", "2" = "Not Covered")) + 
+  scale_size_manual(values = c("1" = 1.5, "2" = 6)) + theme_bw()
+```
+
+```{r}
+#install.packages("randomForest")
+library(randomForest)
+
+rf <- randomForest(NOW_COV ~ ., data = df_training, ntree = 500, importance = TRUE, na.action = na.omit)
+
+imp <- importance(rf) %>%
+  as.data.frame() %>%
+  rownames_to_column("variable") %>%
+  arrange(desc(MeanDecreaseGini))
+print(imp)
+
+ggplot(imp, aes(reorder(variable, MeanDecreaseGini), MeanDecreaseGini)) +
+  geom_col(fill = "steelblue") +
+  coord_flip() +
+  scale_x_discrete(labels = c("1" = "Covered", "2" = "Not Covered")) + 
+  labs(title = "Variable importance (random forest)", x = NULL,
+       y = "Mean decrease in Gini")
+
+top_vars <- head(imp$variable, 3)
+print(top_vars)
+
+for (v in top_vars) {
+  cat("\n---", v, "---\n")
+  
+  if (is.numeric(df_training[[v]])) {
+    # numeric: summary by target + boxplot
+    print(df_training %>% group_by(NOW_COV) %>% summarise(
+      min = min(.data[[v]]), median = median(.data[[v]]),
+      mean = mean(.data[[v]]), max = max(.data[[v]])))
+    
+    p <- ggplot(df_training, aes(NOW_COV, .data[[v]], fill = NOW_COV)) +
+      geom_boxplot(show.legend = FALSE) +
+      scale_x_discrete(labels = c("1" = "Covered", "2" = "Not Covered")) + 
+      labs(title = paste(v, "by NOW_COV"), x = "NOW_COV")
+    if (v == "FOTHVAL") p <- p + scale_y_continuous(trans = "pseudo_log")
+    print(p)
+    
+  } else {
+    # categorical: proportion table + stacked bar
+    print(round(prop.table(table(df_training[[v]], df_training$NOW_COV), margin = 1), 3))
+    
+    print(ggplot(df_training, aes(.data[[v]], fill = NOW_COV)) +
+            geom_bar(position = "fill") +
+            labs(title = paste("NOW_COV proportion by", v),
+                 subtitle = "1 = covered, 2 = not covered", x = v, y = "Proportion"))
+  }
+}
+```
+
+# Model Fitting 
 
 ## Logistic Regression Model
 
@@ -357,13 +445,13 @@ library(caret)
 ```{r}
 # Get the numeric variables for x training
 x_df_train <- df_training |>
-  select(c(AGE, HUNDER18, TOTAL_FAM_INCOME))
+  dplyr::select(c(AGE, HUNDER18, TOTAL_FAM_INCOME))
 # Select the y variable for the y training
 y_df_train <- df_training$NOW_COV
 
 # Get the numeric variables for x testing
 x_df_test <- df_testing |>
-  select(c(AGE, HUNDER18, TOTAL_FAM_INCOME))
+  dplyr::select(c(AGE, HUNDER18, TOTAL_FAM_INCOME))
 # Select the y variable for the y testing
 y_df_test <- df_testing$NOW_COV
 ```
@@ -385,6 +473,8 @@ x_df_test <- as.data.frame(x_df_test)
 ```
 
 ```{r}
+set.seed(123)
+
 # Train the optimal k function
 knn_model <- train(
   x = x_df_train,
@@ -395,7 +485,6 @@ knn_model <- train(
   tuneGrid = expand.grid(k = 1:50)
 )
 ```
-
 
 ```{r}
 # See what the model returns as the best k
@@ -411,6 +500,7 @@ knn_model$results
 # Plot the cross-validation accuracy against the k nearest neighbors
 plot(knn_model)
 ```
+
 ```{r}
 # Train a model with only 7 nearest neighbors
 knn_model_7 <- train(
@@ -549,9 +639,9 @@ xgb_model <- xgb.train(params = best_params, data = dtrain,
                        nrounds = best$best_nrounds, verbose = 0)
 ```
 
-## Testing Data Analysis
+# Testing Data Analysis
 
-#### Regression
+### Regression
 
 ```{r}
 
@@ -587,7 +677,7 @@ mean(df_testing$NOW_COV == loglog_predicted_class, na.rm = TRUE)
 1 - mean(df_testing$NOW_COV == loglog_predicted_class, na.rm = TRUE)
 ```
 
-#### Trees
+### Trees
 
 ##### Classification Tree
 
@@ -662,7 +752,7 @@ xgb_imp <- xgb.importance(model = xgb_model)
 xgb.plot.importance(xgb_imp, top_n = 10)
 ```
 
-#### LDA/QDA
+### LDA/QDA
 
 ##### LDA
 
@@ -754,4 +844,3 @@ confusionMatrix(
   factor(y_df_test, levels = levels(factor(y_df_train)))
 )
 ```
-
